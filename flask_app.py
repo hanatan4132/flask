@@ -3,6 +3,8 @@ from flask import Flask, render_template, jsonify, request
 import os
 import threading
 import logging
+import time
+from collections import deque
 from fetchers import EXCHANGE_IDS   # 只為了讓 index.html 知道欄位順序
 import zlib
 logging.basicConfig(level=logging.INFO, format='%(asctime)s %(levelname)s %(message)s')
@@ -20,6 +22,10 @@ data_store = {
     "exchange_stats": {}
 }
 store_lock = threading.Lock()
+_ai_rate_lock = threading.Lock()
+_ai_request_times = deque()
+_ai_slots = threading.BoundedSemaphore(2)
+AI_CHAT_LIMIT_PER_MINUTE = max(1, int(os.environ.get('AI_CHAT_LIMIT_PER_MINUTE', '4')))
 
 
 # ─── Routes ───────────────────────────────────────────────────────────────────
@@ -67,6 +73,57 @@ def upload_data():
     except Exception as e:
         logger.error(f"處理上傳資料失敗: {e}")
         return jsonify({'error': str(e)}), 500
+
+
+@app.route('/api/ai/chat', methods=['POST'])
+def ai_chat():
+    """Analyze a question using the latest phone-uploaded in-memory snapshot."""
+    payload = request.get_json(silent=True) or {}
+    question = payload.get('message')
+    if not isinstance(question, str) or not question.strip():
+        return jsonify({'error': 'message 必須是非空字串'}), 400
+    raw_history = payload.get('history', [])
+    history = []
+    if isinstance(raw_history, list):
+        for item in raw_history[-8:]:
+            if not isinstance(item, dict) or item.get('role') not in {'user', 'assistant'}:
+                continue
+            text = item.get('text')
+            if isinstance(text, str) and text.strip():
+                history.append({'role': item['role'], 'text': text.strip()[:1000]})
+
+    now = time.monotonic()
+    with _ai_rate_lock:
+        while _ai_request_times and now - _ai_request_times[0] >= 60:
+            _ai_request_times.popleft()
+        if len(_ai_request_times) >= AI_CHAT_LIMIT_PER_MINUTE:
+            return jsonify({
+                'error': 'AI 聊天請求較頻繁，請稍等一分鐘再試。',
+                'retry_after': 60,
+            }), 429
+        _ai_request_times.append(now)
+
+    if not _ai_slots.acquire(blocking=False):
+        return jsonify({'error': '目前 AI 請求較多，請稍後再試。'}), 503
+    try:
+        from ai_agent import run_agent
+        with store_lock:
+            rates_snapshot = list(data_store['rates'])
+        return jsonify(run_agent(question.strip()[:4000], rates_snapshot, history))
+    except RuntimeError as exc:
+        status = 503 if 'GEMINI_API_KEY' in str(exc) else 502
+        logger.warning('AI agent unavailable: %s', exc)
+        return jsonify({'error': str(exc)}), status
+    except Exception as exc:
+        if 'RESOURCE_EXHAUSTED' in str(exc).upper() or '429' in str(exc):
+            logger.warning('Gemini rate limit reached: %s', exc)
+            return jsonify({
+                'error': 'Gemini 免費額度或速率限制已達上限，請稍後再試；可至 Google AI Studio 查看此專案的 Rate Limit。',
+            }), 429
+        logger.exception('AI request failed')
+        return jsonify({'error': 'AI 分析暫時失敗，請稍後再試。'}), 502
+    finally:
+        _ai_slots.release()
 
 
 if __name__ == '__main__':
