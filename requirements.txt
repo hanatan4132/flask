@@ -1,3 +1,4 @@
 ccxt
 gunicorn
 flask
+google-genai>=3.9.0,<4
