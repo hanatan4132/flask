@@ -12,16 +12,12 @@ logger = logging.getLogger(__name__)
 
 app = Flask(__name__)
 
+from rate_database import get_snapshot, initialize_database, replace_snapshot
+
+initialize_database()
+
 API_SECRET = os.environ.get('API_SECRET', '4132')
 
-# ─── 全局資料容器 (由 worker POST 進來更新) ───────────────────────────────────
-data_store = {
-    "rates": [],
-    "updated_at": "尚未收到資料",
-    "status": "waiting",
-    "exchange_stats": {}
-}
-store_lock = threading.Lock()
 _ai_rate_lock = threading.Lock()
 _ai_request_times = deque()
 _ai_slots = threading.BoundedSemaphore(2)
@@ -37,14 +33,7 @@ def index():
 
 @app.route('/api/rates')
 def api_rates():
-    with store_lock:
-        return jsonify({
-            'count':          len(data_store['rates']),
-            'data':           data_store['rates'],
-            'updated_at':     data_store['updated_at'],
-            'status':         data_store['status'],
-            'exchange_stats': data_store['exchange_stats']
-        })
+    return jsonify(get_snapshot())
 
 
 @app.route('/api/upload_data', methods=['POST'])
@@ -60,16 +49,16 @@ def upload_data():
         else:
             payload = request.get_json(force=True, silent=True)
 
-        if not payload:
+        if not isinstance(payload, dict):
             return jsonify({'error': 'bad content'}), 400
-
-        with store_lock:
-            data_store['rates']          = payload.get('data', [])
-            data_store['updated_at']     = payload.get('updated_at', '?')
-            data_store['exchange_stats'] = payload.get('exchange_stats', {})
-            data_store['status']         = 'updated'
-
-        return jsonify({'ok': True, 'count': len(data_store['rates'])})
+        count = replace_snapshot(
+            payload.get('data', []),
+            payload.get('updated_at', '?'),
+            payload.get('exchange_stats', {}),
+        )
+        return jsonify({'ok': True, 'count': count})
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 400
     except Exception as e:
         logger.error(f"處理上傳資料失敗: {e}")
         return jsonify({'error': str(e)}), 500
@@ -77,7 +66,7 @@ def upload_data():
 
 @app.route('/api/ai/chat', methods=['POST'])
 def ai_chat():
-    """Analyze a question using the latest phone-uploaded in-memory snapshot."""
+    """Analyze a question using the latest phone-uploaded SQLite snapshot."""
     payload = request.get_json(silent=True) or {}
     question = payload.get('message')
     if not isinstance(question, str) or not question.strip():
@@ -107,9 +96,7 @@ def ai_chat():
         return jsonify({'error': '目前 AI 請求較多，請稍後再試。'}), 503
     try:
         from ai_agent import run_agent
-        with store_lock:
-            rates_snapshot = list(data_store['rates'])
-        return jsonify(run_agent(question.strip()[:4000], rates_snapshot, history))
+        return jsonify(run_agent(question.strip()[:4000], history))
     except RuntimeError as exc:
         status = 503 if 'GEMINI_API_KEY' in str(exc) else 502
         logger.warning('AI agent unavailable: %s', exc)
