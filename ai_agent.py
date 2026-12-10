@@ -99,7 +99,11 @@ _TOOLS = [
 ]
 
 
-def run_agent(question: str, rates: list[dict[str, Any]]) -> dict[str, Any]:
+def run_agent(
+    question: str,
+    rates: list[dict[str, Any]],
+    history: list[dict[str, str]] | None = None,
+) -> dict[str, Any]:
     """Run a bounded, manually dispatched Gemini function-calling loop."""
     client = _client()
     functions = {
@@ -107,10 +111,16 @@ def run_agent(question: str, rates: list[dict[str, Any]]) -> dict[str, Any]:
         "compare_exchanges": lambda **args: compare_exchanges(rates, **args),
     }
     model = os.environ.get("GEMINI_MODEL", DEFAULT_MODEL)
+    history_text = "\n".join(
+        f"{'使用者' if item.get('role') == 'user' else '助理'}：{item.get('text', '')[:1000]}"
+        for item in (history or [])[-8:]
+        if item.get("role") in {"user", "assistant"} and item.get("text")
+    )
+    context = f"\n\n先前對話（僅供理解上下文）：\n{history_text}" if history_text else ""
     next_input: Any = (
         "你是資金費率網站的分析助理。涉及目前資金費率時必須呼叫工具取得資料，"
         "只能引用工具回傳的數值，不可自行補造；以繁體中文回答，並指出缺少的資料。\n\n"
-        f"使用者問題：{question}"
+        f"{context}\n\n使用者問題：{question}"
     )
     previous_id = None
     called_tools: list[dict[str, Any]] = []
