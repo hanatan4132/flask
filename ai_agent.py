@@ -1,8 +1,4 @@
-"""Gemini tool-calling agent for the funding-rate dashboard.
-
-This first phase deliberately reads the existing in-memory rate snapshot. It
-does not fetch exchange data or retain chat state between HTTP requests.
-"""
+"""Gemini tool-calling agent backed by the funding-rate SQLite database."""
 
 from __future__ import annotations
 
@@ -36,42 +32,49 @@ def _client() -> genai.Client:
     )
 
 
-def _exchange_names(rates: list[dict[str, Any]]) -> list[str]:
-    names = {
-        key[:-5]
-        for row in rates
-        for key in row
-        if key.endswith("_rate")
-    }
-    return sorted(names)
+def get_funding_rates(symbol: str) -> dict[str, Any]:
+    """Read one symbol's current rate row from SQLite."""
+    from rate_database import get_symbol, get_updated_at
 
-
-def get_funding_rates(rates: list[dict[str, Any]], symbol: str) -> dict[str, Any]:
-    """Read the current in-memory funding rates for one symbol."""
     wanted = symbol.strip().upper()
-    row = next(
-        (item for item in rates if str(item.get("symbol", "")).upper() == wanted),
-        None,
-    )
+    row = get_symbol(wanted)
     if row is None:
-        return {"symbol": wanted, "found": False, "exchanges": []}
+        return {
+            "symbol": wanted,
+            "found": False,
+            "updated_at": get_updated_at(),
+            "exchanges": [],
+        }
 
     exchanges = []
-    for exchange in _exchange_names(rates):
-        value = row.get(f"{exchange}_rate")
+    for key in sorted(row):
+        if not key.endswith("_rate"):
+            continue
+        exchange = key[:-5]
+        value = row.get(key)
         if value is not None:
             exchanges.append({
                 "exchange": exchange,
                 "funding_rate": value,
                 "settlement_time": row.get(f"{exchange}_time"),
             })
-    return {"symbol": wanted, "found": True, "exchanges": exchanges}
+    return {
+        "symbol": wanted,
+        "found": True,
+        "updated_at": get_updated_at(),
+        "exchanges": exchanges,
+    }
 
 
-def compare_exchanges(rates: list[dict[str, Any]], symbol: str) -> dict[str, Any]:
+def compare_exchanges(symbol: str) -> dict[str, Any]:
     """Compare available rates, preserving the dashboard's rate units."""
-    result = get_funding_rates(rates, symbol)
-    values = [item["funding_rate"] for item in result["exchanges"]]
+    result = get_funding_rates(symbol)
+    values = []
+    for item in result["exchanges"]:
+        try:
+            values.append(float(item["funding_rate"]))
+        except (TypeError, ValueError):
+            continue
     if values:
         result["highest_rate"] = max(values)
         result["lowest_rate"] = min(values)
@@ -85,7 +88,7 @@ _TOOLS = [
     {
         "type": "function",
         "name": "get_funding_rates",
-        "description": "讀取 Flask 記憶體中指定幣種的最新資金費率與結算時間。",
+        "description": "從 SQLite 資料庫讀取指定幣種的最新資金費率與結算時間。",
         "parameters": {
             "type": "object",
             "properties": {"symbol": {"type": "string", "description": "幣種代號，例如 BTC"}},
@@ -112,12 +115,27 @@ _TOOLS = [
             "required": ["query"],
         },
     },
+    {
+        "type": "function",
+        "name": "query_all_symbols",
+        "description": "查詢 SQLite 中所有幣種的資金費率；可依幣種關鍵字、交易所、正負費率篩選，並排序找出跨交易所價差。使用分頁，避免一次回傳全部資料。使用者詢問全市場、最高價差、正費率或負費率幣種時呼叫。",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "symbol_search": {"type": "string", "description": "選填，幣種代號包含文字，例如 BTC"},
+                "exchange": {"type": "string", "description": "選填，只查指定交易所，例如 binance"},
+                "rate_sign": {"type": "string", "enum": ["any", "positive", "negative"]},
+                "sort_by": {"type": "string", "enum": ["spread", "highest_rate", "lowest_rate", "symbol"]},
+                "limit": {"type": "integer", "description": "每頁筆數，最多 50"},
+                "offset": {"type": "integer", "description": "分頁起始筆數"},
+            },
+        },
+    },
 ]
 
 
 def run_agent(
     question: str,
-    rates: list[dict[str, Any]],
     history: list[dict[str, str]] | None = None,
 ) -> dict[str, Any]:
     """Run a bounded, manually dispatched Gemini function-calling loop."""
@@ -129,10 +147,15 @@ def run_agent(
         from rag_store import search_arbitrage_knowledge
         return search_arbitrage_knowledge(client=client, **args)
 
+    def query_symbols(**args):
+        from rate_database import query_all_symbols
+        return query_all_symbols(**args)
+
     functions = {
-        "get_funding_rates": lambda **args: get_funding_rates(rates, **args),
-        "compare_exchanges": lambda **args: compare_exchanges(rates, **args),
+        "get_funding_rates": lambda **args: get_funding_rates(**args),
+        "compare_exchanges": lambda **args: compare_exchanges(**args),
         "search_arbitrage_knowledge": search_knowledge,
+        "query_all_symbols": query_symbols,
     }
     model = os.environ.get("GEMINI_MODEL", DEFAULT_MODEL)
     history_text = "\n".join(
@@ -143,6 +166,7 @@ def run_agent(
     context = f"\n\n先前對話（僅供理解上下文）：\n{history_text}" if history_text else ""
     next_input: Any = (
         "你是資金費率網站的分析助理。涉及目前資金費率時必須呼叫工具取得資料；"
+        "使用者要求全市場掃描、找最高價差或篩選幣種時，使用 query_all_symbols 查詢資料庫；"
         "詢問套利策略、資金費率機制或交易風險時，應呼叫知識庫搜尋工具取得依據。"
         "只能引用工具回傳的即時數值，不可自行補造；引用知識庫時標示來源文件與章節；"
         "以繁體中文回答，並指出缺少的資料。\n\n"
