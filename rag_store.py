@@ -115,6 +115,7 @@ def _open_collection():
 def _ensure_index(client: Any):
     global _collection, _indexed_fingerprint
     sources, fingerprint = _read_sources()
+    chunks = [chunk for name, content in sources for chunk in _split_markdown(name, content)]
     if _collection is not None and _indexed_fingerprint == fingerprint:
         return _collection
 
@@ -123,7 +124,7 @@ def _ensure_index(client: Any):
             return _collection
         database, collection = _open_collection()
         stored_fingerprint = (collection.metadata or {}).get("source_fingerprint")
-        if collection.count() and stored_fingerprint == fingerprint:
+        if collection.count() == len(chunks) and stored_fingerprint == fingerprint:
             _collection = collection
             _indexed_fingerprint = fingerprint
             return collection
@@ -132,9 +133,11 @@ def _ensure_index(client: Any):
         database.delete_collection(COLLECTION_NAME)
         collection = database.create_collection(
             name=COLLECTION_NAME,
-            metadata={"hnsw:space": "cosine"},
+            metadata={
+                "hnsw:space": "cosine",
+                "source_fingerprint": fingerprint,
+            },
         )
-        chunks = [chunk for name, content in sources for chunk in _split_markdown(name, content)]
         for offset in range(0, len(chunks), EMBED_BATCH_SIZE):
             batch = chunks[offset:offset + EMBED_BATCH_SIZE]
             vectors = _embed(client, [item["text"] for item in batch], "RETRIEVAL_DOCUMENT")
@@ -144,7 +147,8 @@ def _ensure_index(client: Any):
                 embeddings=vectors,
                 metadatas=[{"source": item["source"], "section": item["section"]} for item in batch],
             )
-        collection.modify(metadata={"hnsw:space": "cosine", "source_fingerprint": fingerprint})
+        if collection.count() != len(chunks):
+            raise RuntimeError("ChromaDB 索引筆數不完整，請重新嘗試建立索引")
         _collection = collection
         _indexed_fingerprint = fingerprint
         return collection
