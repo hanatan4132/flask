@@ -115,11 +115,17 @@ def ai_chat():
         logger.warning('AI agent unavailable: %s', exc)
         return jsonify({'error': str(exc)}), status
     except Exception as exc:
-        if 'RESOURCE_EXHAUSTED' in str(exc).upper() or '429' in str(exc):
+        error_text = str(exc).upper()
+        if 'RESOURCE_EXHAUSTED' in error_text or '429' in error_text:
             logger.warning('Gemini rate limit reached: %s', exc)
             return jsonify({
                 'error': 'Gemini 免費額度或速率限制已達上限，請稍後再試；可至 Google AI Studio 查看此專案的 Rate Limit。',
             }), 429
+        if '503' in error_text or 'SERVICE UNAVAILABLE' in error_text:
+            logger.warning('Gemini temporarily unavailable: %s', exc)
+            return jsonify({
+                'error': 'Gemini 目前暫時忙碌，請稍後再試。',
+            }), 503
         logger.exception('AI request failed')
         return jsonify({'error': 'AI 分析暫時失敗，請稍後再試。'}), 502
     finally:
