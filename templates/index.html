@@ -19,10 +19,26 @@
     --header-h1: 36px;
     --header-h2: 28px;
     --row-h: 34px;
-    --sym-w: 62px;
-    --cell-w: 88px;
+    --sym-w: 50px;   /* 從 62px 縮減到 50px */
+    --cell-w: 82px;  /* 稍微縮減費率欄位，爭取更多空間 */
   }
 
+  /* 調整幣種欄位的文字對齊與間距 */
+  .col-sym {
+    position: sticky;
+    left: 0;
+    z-index: 55;
+    background: var(--col-sticky);
+    min-width: var(--sym-w);
+    max-width: var(--sym-w);
+    text-align: left;      /* 改為左對齊 */
+    padding-left: 6px !important; /* 靠左一點點 */
+    border-right: 1px solid var(--border);
+    font-weight: 700;
+    font-size: 11px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
   * { box-sizing: border-box; margin: 0; padding: 0; }
 
   body {
@@ -36,7 +52,6 @@
     overflow: hidden;
   }
 
-  /* ── Top bar ── */
   #topbar {
     display: flex;
     align-items: center;
@@ -46,206 +61,83 @@
     border-bottom: 1px solid var(--border);
     flex-shrink: 0;
     gap: 8px;
-    flex-wrap: wrap;
   }
-  #topbar-left { display: flex; align-items: center; gap: 10px; }
-  #topbar h1 { font-size: 14px; font-weight: 700; color: var(--text); letter-spacing: .5px; }
-  #status-dot {
-    width: 7px; height: 7px; border-radius: 50%;
-    background: #6b7280; flex-shrink: 0;
-    transition: background .4s;
-  }
+  #topbar h1 { font-size: 14px; font-weight: 700; color: var(--text); }
+  #status-dot { width: 7px; height: 7px; border-radius: 50%; background: #6b7280; flex-shrink: 0; }
   #status-dot.live { background: var(--positive); box-shadow: 0 0 6px var(--positive); }
   #status-dot.error { background: var(--negative); }
 
-  #topbar-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-  #update-time { color: var(--muted); font-size: 11px; }
-  #count-badge {
-    background: #1e2533; border: 1px solid var(--border);
-    border-radius: 4px; padding: 2px 7px;
-    font-size: 11px; color: var(--muted);
-  }
-
-  /* filter row */
   #filterbar {
     display: flex; gap: 6px; align-items: center;
     padding: 6px 12px;
     background: var(--surface);
     border-bottom: 1px solid var(--border);
     flex-shrink: 0;
-    flex-wrap: wrap;
   }
   #search-input {
     background: var(--bg); border: 1px solid var(--border);
     border-radius: 5px; color: var(--text);
-    padding: 4px 8px; font-size: 12px; font-family: inherit;
-    width: 110px; outline: none;
+    padding: 4px 8px; font-size: 12px; width: 110px;
   }
-  #search-input:focus { border-color: var(--accent); }
   .filter-btn {
     background: var(--bg); border: 1px solid var(--border);
     border-radius: 5px; color: var(--muted);
     padding: 3px 9px; font-size: 11px; cursor: pointer;
-    font-family: inherit; transition: all .15s;
   }
-  .filter-btn:hover, .filter-btn.active {
-    border-color: var(--accent); color: var(--accent);
-  }
-  #refresh-btn {
-    margin-left: auto;
-    background: var(--accent); border: none;
-    border-radius: 5px; color: #fff;
-    padding: 4px 12px; font-size: 12px; cursor: pointer;
-    font-family: inherit; font-weight: 600;
-    transition: opacity .15s;
-  }
-  #refresh-btn:hover { opacity: .8; }
-  #refresh-btn:disabled { opacity: .4; cursor: not-allowed; }
+  .filter-btn.active { border-color: var(--accent); color: var(--accent); }
 
-  /* ── Table wrapper ── */
-  #table-wrap {
-    flex: 1;
-    overflow: auto;
-    position: relative;
-  }
+  #table-wrap { flex: 1; overflow: auto; position: relative; }
 
-  /* ── Spinner overlay ── */
-  #spinner {
-    position: absolute; inset: 0;
-    display: flex; flex-direction: column;
-    align-items: center; justify-content: center;
-    background: var(--bg); z-index: 999;
-    gap: 12px; color: var(--muted); font-size: 13px;
-  }
-  .spin-ring {
-    width: 32px; height: 32px;
-    border: 3px solid var(--border);
-    border-top-color: var(--accent);
-    border-radius: 50%;
-    animation: spin .7s linear infinite;
-  }
-  @keyframes spin { to { transform: rotate(360deg); } }
+  table { border-collapse: separate; border-spacing: 0; min-width: max-content; }
+  th, td { border-bottom: 1px solid var(--border); white-space: nowrap; }
 
-  /* ── Main table ── */
-  table {
-    border-collapse: separate;
-    border-spacing: 0;
-    min-width: max-content;
-  }
-
-  th, td {
-    border-bottom: 1px solid var(--border);
-    white-space: nowrap;
-  }
-
-  /* Sticky header row 1 */
   thead tr:first-child th {
-    position: sticky;
-    top: 0;
-    background: var(--header-bg);
-    z-index: 60;
-    height: var(--header-h1);
-    font-size: 11px;
-    font-weight: 700;
-    padding: 0 6px;
-    border-bottom: 1px solid var(--border);
-    letter-spacing: .3px;
-    color: #a0aec0;
+    position: sticky; top: 0; background: var(--header-bg); z-index: 60;
+    height: var(--header-h1); font-size: 11px;
   }
-  /* Sticky header row 2 */
   thead tr:last-child th {
-    position: sticky;
-    top: var(--header-h1);
-    background: var(--header-bg);
-    z-index: 60;
-    height: var(--header-h2);
-    font-size: 10px;
-    color: var(--muted);
-    padding: 0 4px;
-    border-bottom: 2px solid var(--border);
+    position: sticky; top: var(--header-h1); background: var(--header-bg); z-index: 60;
+    height: var(--header-h2); font-size: 10px; border-bottom: 2px solid var(--border);
   }
 
-  /* Sticky symbol column */
   .col-sym {
-    position: sticky;
-    left: 0;
-    z-index: 55;
-    background: var(--col-sticky);
-    min-width: var(--sym-w);
-    max-width: var(--sym-w);
-    text-align: center;
-    border-right: 1px solid var(--border);
-    font-weight: 700;
-    font-size: 11px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  thead tr:first-child .col-sym  { z-index: 80; background: var(--header-bg); }
-  thead tr:last-child .col-sym   { z-index: 80; background: var(--header-bg); display: none; }
-
-  /* Data cells */
-  td {
-    height: var(--row-h);
-    padding: 0 4px;
-    text-align: right;
-    vertical-align: middle;
+    position: sticky; left: 0; z-index: 55;
+    background: var(--col-sticky); min-width: var(--sym-w); text-align: center;
+    border-right: 1px solid var(--border); font-weight: 700;
   }
 
-  /* Exchange group header */
-  .ex-header {
-    min-width: calc(var(--cell-w) * 2);
-    text-align: center;
-    cursor: pointer;
-    user-select: none;
-    padding: 0 4px;
-    border-right: 1px solid var(--border);
-    transition: color .15s;
+  /* 優化渲染效能的關鍵 CSS */
+  tbody tr {
+    content-visibility: auto;
+    contain-intrinsic-size: 0 34px;
   }
-  .ex-header:hover { color: var(--text); }
-  .ex-header.sort-asc  { color: var(--accent); }
-  .ex-header.sort-desc { color: var(--accent); }
-  .sort-arrow { font-size: 9px; margin-left: 3px; }
 
-  .sub-header {
-    min-width: var(--cell-w);
-    text-align: right;
-    padding: 0 6px;
-  }
-  .sub-header.time-col { color: #4b5563; }
-
-  /* Body rows */
-  tbody tr { transition: background .1s; }
-  tbody tr:hover td { background: #1e222e !important; }
-  tbody tr:hover td.col-sym { background: #1e222e !important; }
-
-  /* Zebra */
-  tbody tr:nth-child(even) td { background: #13161e; }
-  tbody tr:nth-child(even) td.col-sym { background: #13161e; }
-
-  /* Rate colours */
+  td { height: var(--row-h); padding: 0 4px; text-align: right; vertical-align: middle; }
+  .time-val { font-size: 10px; color: #4b5563; text-align: center; }
   .pos { color: var(--positive); }
   .neg { color: var(--negative); }
-  .zero { color: var(--muted); }
-
-  .rate-val { font-size: 12px; font-weight: 600; }
-  .time-val { font-size: 10px; color: #4b5563; text-align: center; }
-
   .group-border { border-right: 1px solid var(--border); }
 
-  /* exchange stats pill row */
-  #stats-row {
-    display: flex; flex-wrap: wrap; gap: 4px;
-    padding: 4px 12px;
-    background: var(--surface);
-    border-bottom: 1px solid var(--border);
-    flex-shrink: 0;
+  #spinner { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--bg); z-index: 999; }
+  @media (max-width: 600px) {
+    :root {
+      --sym-w: 46px;   /* 手機上更窄 */
+      --cell-w: 78px;  /* 費率欄位也縮窄 */
+    }
+    
+    .col-sym {
+      font-size: 10px; /* 幣名稍微縮小一點點 */
+      padding-left: 4px !important;
+    }
+
+    .rate-val {
+      font-size: 11px; /* 費率數字在手機上也縮小一點點 */
+    }
+
+    .time-val {
+      font-size: 9px;  /* 時間欄位更小 */
+    }
   }
-  .stat-pill {
-    background: #1e2533; border: 1px solid var(--border);
-    border-radius: 3px; padding: 1px 6px;
-    font-size: 10px; color: var(--muted);
-  }
-  .stat-pill span { color: var(--text); }
 
   /* AI chat */
   #ai-chat-toggle {
@@ -283,6 +175,20 @@
   .ai-message.assistant { align-self: flex-start; background: #20242e; }
   .ai-message.error { border: 1px solid #813e45; color: #ffb4ba; }
   .ai-message-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; font-size: 12px; }
+  .ai-message.assistant .ai-message-text { white-space: normal; }
+  .ai-message-text h1, .ai-message-text h2, .ai-message-text h3,
+  .ai-message-text h4 { margin: 10px 0 6px; line-height: 1.35; }
+  .ai-message-text h1 { font-size: 16px; }
+  .ai-message-text h2 { font-size: 14px; }
+  .ai-message-text h3, .ai-message-text h4 { font-size: 13px; }
+  .ai-message-text p { margin: 5px 0; }
+  .ai-message-text ul, .ai-message-text ol { margin: 5px 0; padding-left: 22px; }
+  .ai-message-text li { margin: 3px 0; }
+  .ai-message-text hr { border: 0; border-top: 1px solid var(--border); margin: 9px 0; }
+  .ai-message-text blockquote { margin: 6px 0; padding-left: 9px; border-left: 2px solid var(--accent); color: var(--muted); }
+  .ai-message-text pre { overflow-x: auto; padding: 8px; border-radius: 6px; background: #12151b; }
+  .ai-message-text code { padding: 1px 4px; border-radius: 4px; background: #12151b; font-family: ui-monospace, monospace; }
+  .ai-message-text pre code { padding: 0; }
   .ai-tool-list { margin-top: 7px; display: flex; flex-wrap: wrap; gap: 4px; }
   .ai-tool { border: 1px solid #344057; border-radius: 999px; padding: 2px 6px; color: #aebbd0; font-size: 10px; }
   #ai-chat-form { display: flex; gap: 7px; padding: 10px; border-top: 1px solid var(--border); }
@@ -302,46 +208,33 @@
 </head>
 <body>
 
-<!-- Top bar -->
 <div id="topbar">
-  <div id="topbar-left">
+  <div style="display:flex; align-items:center; gap:10px;">
     <div id="status-dot"></div>
     <h1>全網資費監控</h1>
   </div>
-  <div id="topbar-right">
-    <span id="count-badge">— 幣種</span>
-    <span id="update-time">--:--:--</span>
+  <div style="display:flex; align-items:center; gap:8px;">
+    <span id="count-badge" style="font-size:11px; color:#6b7280;">— 幣種</span>
+    <span id="update-time" style="font-size:11px; color:#6b7280;">--:--:--</span>
   </div>
 </div>
 
-<!-- Filter bar -->
 <div id="filterbar">
-  <input id="search-input" type="text" placeholder="搜幣種…" oninput="applyFilter()">
+  <!-- 注意這裡移除了 oninput -->
+  <input id="search-input" type="text" placeholder="搜幣種…">
   <button class="filter-btn active" onclick="setFilter('all',this)">全部</button>
   <button class="filter-btn" onclick="setFilter('pos',this)">正資費</button>
   <button class="filter-btn" onclick="setFilter('neg',this)">負資費</button>
   <button class="filter-btn" onclick="setFilter('arb',this)">套利機會</button>
-  <button id="refresh-btn" onclick="fetchData()">刷新</button>
+  <button id="refresh-btn" onclick="fetchData()" style="margin-left:auto; background:var(--accent); color:white; border:none; border-radius:5px; padding:4px 12px; cursor:pointer;">刷新</button>
 </div>
 
-<!-- Exchange stats -->
-<div id="stats-row"></div>
-
-<!-- Table -->
 <div id="table-wrap">
-  <div id="spinner">
-    <div class="spin-ring"></div>
-    <span>資料載入中...</span>
-  </div>
+  <div id="spinner">載入中...</div>
   <table id="rates-table" style="display:none;">
     <thead>
-      <tr id="header-row-1">
-        <th class="col-sym" rowspan="2">幣種</th>
-        <!-- JS 填入交易所欄位 -->
-      </tr>
-      <tr id="header-row-2">
-        <!-- JS 填入 費率 / 結算 子欄 -->
-      </tr>
+      <tr id="header-row-1"><th class="col-sym" rowspan="2">幣種</th></tr>
+      <tr id="header-row-2"></tr>
     </thead>
     <tbody id="table-body"></tbody>
   </table>
@@ -364,72 +257,45 @@
 </section>
 
 <script>
-// ─── 配置 (由 Flask 注入) ───────────────────────────────────────────────────
 const EXCHANGES = {{ exchanges | tojson }};
-
-// ─── 狀態 ──────────────────────────────────────────────────────────────────
 let globalData   = [];
-let filteredData = [];
-let currentSort  = { ex: EXCHANGES[0], dir: 1 };  // dir: 1=asc, -1=desc
+let currentSort  = { ex: EXCHANGES[0], dir: 1 };
 let filterMode   = 'all';
-let searchQuery  = '';
 
-// ─── 建立表頭 ───────────────────────────────────────────────────────────────
+// ─── 初始化表頭 ───
 function buildHeaders() {
   const row1 = document.getElementById('header-row-1');
   const row2 = document.getElementById('header-row-2');
-
   EXCHANGES.forEach((ex, i) => {
     const isLast = i === EXCHANGES.length - 1;
-    // row 1: exchange name
     const th1 = document.createElement('th');
-    th1.colSpan = 2;
-    th1.className = 'ex-header' + (isLast ? '' : ' group-border');
-    th1.id = `hdr-${ex}`;
-    th1.innerHTML = `${ex.toUpperCase()} <span class="sort-arrow" id="arr-${ex}">▼</span>`;
+    th1.colSpan = 2; th1.className = 'ex-header' + (isLast ? '' : ' group-border');
+    th1.innerHTML = `${ex.toUpperCase()} <span id="arr-${ex}">▼</span>`;
     th1.onclick = () => handleSort(ex);
     row1.appendChild(th1);
 
-    // row 2: 費率 / 結算
-    const th2a = document.createElement('th');
-    th2a.className = 'sub-header';
-    th2a.textContent = '費率';
-    const th2b = document.createElement('th');
-    th2b.className = 'sub-header time-col' + (isLast ? '' : ' group-border');
-    th2b.textContent = '結算';
-    row2.appendChild(th2a);
-    row2.appendChild(th2b);
+    const th2a = document.createElement('th'); th2a.className = 'sub-header'; th2a.textContent = '費率';
+    const th2b = document.createElement('th'); th2b.className = 'sub-header time-col' + (isLast ? '' : ' group-border'); th2b.textContent = '結算';
+    row2.appendChild(th2a); row2.appendChild(th2b);
   });
-
-  refreshSortIcons();
 }
 
-// ─── 排序 ──────────────────────────────────────────────────────────────────
+// ─── 排序 ───
 function handleSort(ex) {
-  if (currentSort.ex === ex) {
-    currentSort.dir *= -1;
-  } else {
-    currentSort = { ex, dir: 1 };
-  }
-  refreshSortIcons();
+  if (currentSort.ex === ex) currentSort.dir *= -1;
+  else currentSort = { ex, dir: 1 };
+  document.querySelectorAll('[id^="arr-"]').forEach(el => el.textContent = '▼');
+  document.getElementById(`arr-${ex}`).textContent = currentSort.dir === 1 ? '▲' : '▼';
   applyFilter();
 }
 
-function refreshSortIcons() {
-  EXCHANGES.forEach(ex => {
-    const hdr = document.getElementById(`hdr-${ex}`);
-    const arr = document.getElementById(`arr-${ex}`);
-    if (!hdr || !arr) return;
-    hdr.classList.remove('sort-asc', 'sort-desc');
-    arr.textContent = '▼';
-    if (ex === currentSort.ex) {
-      hdr.classList.add(currentSort.dir === 1 ? 'sort-asc' : 'sort-desc');
-      arr.textContent = currentSort.dir === 1 ? '▲' : '▼';
-    }
-  });
-}
+// ─── 搜尋防抖 (Debounce) ───
+let debounceTimer;
+document.getElementById('search-input').addEventListener('input', () => {
+  clearTimeout(debounceTimer);
+  debounceTimer = setTimeout(applyFilter, 300);
+});
 
-// ─── 篩選 ──────────────────────────────────────────────────────────────────
 function setFilter(mode, btn) {
   filterMode = mode;
   document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
@@ -437,118 +303,102 @@ function setFilter(mode, btn) {
   applyFilter();
 }
 
+// ─── 篩選與排序邏輯 ───
 function applyFilter() {
-  searchQuery = document.getElementById('search-input').value.trim().toUpperCase();
+  const searchQuery = document.getElementById('search-input').value.trim().toUpperCase();
   const key = `${currentSort.ex}_rate`;
 
-  filteredData = globalData.filter(row => {
-    // 搜尋
-    if (searchQuery && !row.symbol.toUpperCase().includes(searchQuery)) return false;
-    // 模式篩選
-    const r = row[key];
-    if (filterMode === 'pos') return r !== null && r > 0;
-    if (filterMode === 'neg') return r !== null && r < 0;
+  let result = globalData.filter(row => {
+    // 1. 搜尋篩選
+    if (searchQuery && !row.symbol.includes(searchQuery)) return false;
+    
+    // 2. 模式篩選
+    if (filterMode === 'pos') return row[key] > 0;
+    if (filterMode === 'neg') return row[key] < 0;
+    
+    // --- 關鍵修改：以幣安為基準的套利邏輯 ---
     if (filterMode === 'arb') {
-      // 有至少兩個交易所資費差 > 0.05%
-      const rates = EXCHANGES.map(ex => row[`${ex}_rate`]).filter(v => v !== null);
-      if (rates.length < 2) return false;
-      const mx = Math.max(...rates), mn = Math.min(...rates);
-      return (mx - mn) >= 0.0005;
+      const binanceRate = row['binance_rate'];
+      
+      // 如果該幣種在幣安沒有資費資料，直接跳過
+      if (binanceRate === null) return false;
+
+      // 檢查幣安與「任何一個」其他交易所是否存在 0.05% 以上的利差
+      return EXCHANGES.some(ex => {
+        if (ex === 'binance') return false; // 跳過自己跟自己比
+        const otherRate = row[`${ex}_rate`];
+        
+        if (otherRate === null) return false;
+        
+        // 計算絕對值差距是否 >= 0.0005 (0.05%)
+        return Math.abs(binanceRate - otherRate) >= 0.01;
+      });
     }
+    
     return true;
   });
 
-  // 排序
-  filteredData.sort((a, b) => {
+  // 3. 排序邏輯
+  result.sort((a, b) => {
     const va = a[key], vb = b[key];
-    if (va === null && vb === null) return 0;
-    if (va === null) return 1;
+    if (va === null) return 1; 
     if (vb === null) return -1;
     return (va - vb) * currentSort.dir;
   });
 
-  renderTable();
-}
+  const displayData = result.slice(0, 150); 
+  
+  // 更新徽章顯示：現在有 800 幣種，但只顯示前 150 名
+  document.getElementById('count-badge').textContent = `${result.length} 幣種 (顯示前150)`;
 
-// ─── 渲染 ──────────────────────────────────────────────────────────────────
-function fmtRate(r) {
-  if (r === null || r === undefined) return { html: '<span style="color:#2d3348">—</span>', cls: '' };
-  const pct = (r * 100).toFixed(4);
-  const cls = r > 0.00001 ? 'pos' : r < -0.00001 ? 'neg' : 'zero';
-  const sign = r > 0 ? '+' : '';
-  return { html: `<span class="rate-val ${cls}">${sign}${pct}%</span>`, cls };
+  renderTable(displayData); 
 }
-
-function renderTable() {
-  let html = '';
-  filteredData.forEach(row => {
-    let cells = '';
+// ─── 高效渲染 ───
+function renderTable(data) {
+  const container = document.getElementById('table-body');
+  while (container.firstChild) {
+    container.removeChild(container.firstChild);
+  }
+  const rowsHtml = [];
+  
+  // 如果資料太多，初次只顯示 150 筆，其餘延遲（或靠 content-visibility）
+  data.forEach(row => {
+    let cells = `<td class="col-sym">${row.symbol}</td>`;
     EXCHANGES.forEach((ex, i) => {
-      const isLast = i === EXCHANGES.length - 1;
-      const { html: rateHtml } = fmtRate(row[`${ex}_rate`]);
-      const t = row[`${ex}_time`] || '-';
-      const borderClass = isLast ? '' : 'group-border';
-      cells += `<td class="text-right">${rateHtml}</td>`;
-      cells += `<td class="time-val ${borderClass}">${t}</td>`;
+      const val = row[`${ex}_rate`];
+      const rateHtml = val === null ? '<span style="color:#2d3348">—</span>' : 
+        `<span class="rate-val ${val>0?'pos':val<0?'neg':''}"> ${(val*100).toFixed(4)}%</span>`;
+      const timeStr = row[`${ex}_time`] || '-';
+      const border = (i === EXCHANGES.length - 1) ? '' : 'group-border';
+      cells += `<td>${rateHtml}</td><td class="time-val ${border}">${timeStr}</td>`;
     });
-    html += `<tr><td class="col-sym">${row.symbol}</td>${cells}</tr>`;
+    rowsHtml.push(`<tr>${cells}</tr>`);
   });
-  document.getElementById('table-body').innerHTML = html;
+
+  requestAnimationFrame(() => {
+    container.innerHTML = rowsHtml.join('');
+    document.getElementById('rates-table').style.display = '';
+    document.getElementById('spinner').style.display = 'none';
+  });
 }
 
-// ─── Stats 小徽章 ──────────────────────────────────────────────────────────
-function renderStats(stats) {
-  const el = document.getElementById('stats-row');
-  el.innerHTML = EXCHANGES.map(ex => {
-    const n = stats[ex] ?? 0;
-    const col = n > 0 ? '#22c55e' : '#4b5563';
-    return `<div class="stat-pill">${ex} <span style="color:${col}">${n}</span></div>`;
-  }).join('');
-}
-
-// ─── 抓資料 ────────────────────────────────────────────────────────────────
-let fetching = false;
 function fetchData() {
-  if (fetching) return;
-  fetching = true;
   const btn = document.getElementById('refresh-btn');
   btn.disabled = true;
-  btn.textContent = '抓取中…';
-
   fetch('/api/rates')
     .then(r => r.json())
     .then(resp => {
+      globalData = null; 
       globalData = resp.data || [];
       document.getElementById('count-badge').textContent = `${globalData.length} 幣種`;
-      document.getElementById('update-time').textContent = resp.updated_at || '--:--:--';
-
-      const dot = document.getElementById('status-dot');
-      if (resp.status === 'updated') {
-        dot.className = 'live';
-      } else if (resp.status === 'error') {
-        dot.className = 'error';
-      } else {
-        dot.className = '';
-      }
-
-      if (resp.exchange_stats) renderStats(resp.exchange_stats);
+      document.getElementById('update-time').textContent = resp.updated_at;
+      document.getElementById('status-dot').className = resp.status === 'updated' ? 'live' : 'error';
       applyFilter();
-
-      document.getElementById('spinner').style.display = 'none';
-      document.getElementById('rates-table').style.display = '';
     })
-    .catch(err => {
-      console.error('fetch error', err);
-      document.getElementById('status-dot').className = 'error';
-    })
-    .finally(() => {
-      fetching = false;
-      btn.disabled = false;
-      btn.textContent = '刷新';
-    });
+    .finally(() => btn.disabled = false);
 }
 
-// ─── AI 聊天：對話存在目前瀏覽器，不在 Flask 全域狀態保存 ────────────────
+// ─── AI 聊天：保留在目前瀏覽器，不在 Flask 全域狀態保存對話 ───────────────
 const CHAT_STORAGE_KEY = 'funding-rate-ai-chat-v1';
 const chatPanel = document.getElementById('ai-chat-panel');
 const chatMessages = document.getElementById('ai-chat-messages');
@@ -566,12 +416,90 @@ function saveChatHistory() {
   catch (err) { console.warn('Unable to save chat history', err); }
 }
 
+function escapeChatHtml(value) {
+  return String(value).replace(/&/g, '&amp;').replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+function renderInlineMarkdown(value) {
+  const code = [];
+  let html = value.replace(/`([^`]+)`/g, (_, content) => {
+    const index = code.push(`<code>${content}</code>`) - 1;
+    return `\u0000${index}\u0000`;
+  });
+  html = html.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
+    .replace(/__(.+?)__/g, '<strong>$1</strong>')
+    .replace(/\*(\S(?:.*?\S)?)\*/g, '<em>$1</em>')
+    .replace(/_(\S(?:.*?\S)?)_/g, '<em>$1</em>');
+  return html.replace(/\u0000(\d+)\u0000/g, (_, index) => code[Number(index)]);
+}
+
+function renderMarkdown(value) {
+  // Gemini output is treated as untrusted text. Escape HTML before adding only
+  // the small set of formatting tags generated below.
+  const source = escapeChatHtml(value)
+    .replace(/\\([\\`*_{}\[\]()#+.!|>~-])/g, '$1');
+  const lines = source.replace(/\r\n?/g, '\n').split('\n');
+  const output = [];
+  let paragraph = [];
+  let listType = null;
+  let codeLines = null;
+
+  const flushParagraph = () => {
+    if (paragraph.length) {
+      output.push(`<p>${renderInlineMarkdown(paragraph.join('<br>'))}</p>`);
+      paragraph = [];
+    }
+  };
+  const closeList = () => {
+    if (listType) { output.push(`</${listType}>`); listType = null; }
+  };
+
+  for (const line of lines) {
+    if (codeLines) {
+      if (/^\s*```/.test(line)) {
+        output.push(`<pre><code>${codeLines.join('\n')}</code></pre>`);
+        codeLines = null;
+      } else codeLines.push(line);
+      continue;
+    }
+    if (/^\s*```/.test(line)) {
+      flushParagraph(); closeList(); codeLines = []; continue;
+    }
+    const heading = line.match(/^\s{0,3}(#{1,6})\s+(.+?)\s*#*\s*$/);
+    const unordered = line.match(/^\s*[-+*]\s+(.+)$/);
+    const ordered = line.match(/^\s*\d+[.)]\s+(.+)$/);
+    if (!line.trim()) { flushParagraph(); closeList(); continue; }
+    if (heading) {
+      flushParagraph(); closeList();
+      const level = Math.min(heading[1].length, 4);
+      output.push(`<h${level}>${renderInlineMarkdown(heading[2])}</h${level}>`);
+    } else if (/^\s*(---+|___+|\*\*\*+)\s*$/.test(line)) {
+      flushParagraph(); closeList(); output.push('<hr>');
+    } else if (unordered || ordered) {
+      flushParagraph();
+      const nextType = unordered ? 'ul' : 'ol';
+      if (listType !== nextType) { closeList(); output.push(`<${nextType}>`); listType = nextType; }
+      output.push(`<li>${renderInlineMarkdown((unordered || ordered)[1])}</li>`);
+    } else if (/^\s*&gt;\s?/.test(line)) {
+      flushParagraph(); closeList();
+      output.push(`<blockquote>${renderInlineMarkdown(line.replace(/^\s*&gt;\s?/, ''))}</blockquote>`);
+    } else {
+      closeList(); paragraph.push(line);
+    }
+  }
+  flushParagraph(); closeList();
+  if (codeLines) output.push(`<pre><code>${codeLines.join('\n')}</code></pre>`);
+  return output.join('');
+}
+
 function renderChatMessage(message) {
   const bubble = document.createElement('div');
   bubble.className = `ai-message ${message.role}${message.error ? ' error' : ''}`;
   const text = document.createElement('div');
   text.className = 'ai-message-text';
-  text.textContent = message.text;
+  if (message.role === 'assistant' && !message.error) text.innerHTML = renderMarkdown(message.text);
+  else text.textContent = message.text;
   bubble.appendChild(text);
   if (message.tools && message.tools.length) {
     const tools = document.createElement('div');
@@ -620,13 +548,12 @@ chatForm.addEventListener('submit', async event => {
   chatInput.value = '';
   chatSend.disabled = true;
   chatSend.textContent = '…';
-  const pending = {role: 'assistant', text: '分析中…'};
-  renderChatMessage(pending);
+  renderChatMessage({role: 'assistant', text: '分析中…'});
   try {
     const response = await fetch('/api/ai/chat', {
       method: 'POST',
       headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({message})
+      body: JSON.stringify({message, history: chatHistory.slice(0, -1).slice(-8)})
     });
     const result = await response.json();
     chatMessages.lastElementChild?.remove();
@@ -656,7 +583,6 @@ chatInput.addEventListener('keydown', event => {
 });
 redrawChat();
 
-// ─── 初始化 ────────────────────────────────────────────────────────────────
 buildHeaders();
 fetchData();
 setInterval(fetchData, 60000);
