@@ -246,6 +246,58 @@
     font-size: 10px; color: var(--muted);
   }
   .stat-pill span { color: var(--text); }
+
+  /* AI chat */
+  #ai-chat-toggle {
+    position: fixed; right: 18px; bottom: 18px; z-index: 1000;
+    border: 1px solid #4b8cff; border-radius: 999px;
+    background: var(--accent); color: #fff; padding: 11px 16px;
+    font: 600 12px/1.2 sans-serif; cursor: pointer; box-shadow: 0 6px 24px #0008;
+  }
+  #ai-chat-panel {
+    position: fixed; right: 18px; bottom: 72px; z-index: 1000;
+    width: min(410px, calc(100vw - 24px)); height: min(620px, 72dvh);
+    display: flex; flex-direction: column; overflow: hidden;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+    box-shadow: 0 12px 40px #000a;
+  }
+  #ai-chat-panel[hidden] { display: none; }
+  #ai-chat-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 12px; border-bottom: 1px solid var(--border);
+  }
+  #ai-chat-head strong { font-size: 13px; }
+  #ai-chat-head small { display: block; margin-top: 4px; color: var(--muted); font-size: 10px; }
+  .ai-chat-head-actions { display: flex; gap: 6px; }
+  .ai-chat-head-actions button, #ai-chat-send {
+    border: 1px solid var(--border); border-radius: 6px;
+    background: #202532; color: var(--text); padding: 6px 9px;
+    font: inherit; cursor: pointer;
+  }
+  #ai-chat-messages {
+    flex: 1; overflow-y: auto; padding: 12px; display: flex;
+    flex-direction: column; gap: 10px;
+  }
+  .ai-message { max-width: 92%; border-radius: 9px; padding: 9px 11px; }
+  .ai-message.user { align-self: flex-end; background: #1d3d70; }
+  .ai-message.assistant { align-self: flex-start; background: #20242e; }
+  .ai-message.error { border: 1px solid #813e45; color: #ffb4ba; }
+  .ai-message-text { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; font-size: 12px; }
+  .ai-tool-list { margin-top: 7px; display: flex; flex-wrap: wrap; gap: 4px; }
+  .ai-tool { border: 1px solid #344057; border-radius: 999px; padding: 2px 6px; color: #aebbd0; font-size: 10px; }
+  #ai-chat-form { display: flex; gap: 7px; padding: 10px; border-top: 1px solid var(--border); }
+  #ai-chat-input {
+    flex: 1; min-width: 0; resize: none; height: 42px; max-height: 100px;
+    border: 1px solid var(--border); border-radius: 7px; outline: none;
+    background: var(--bg); color: var(--text); padding: 9px; font: inherit;
+  }
+  #ai-chat-input:focus { border-color: var(--accent); }
+  #ai-chat-send { align-self: flex-end; height: 36px; background: var(--accent); border-color: var(--accent); }
+  #ai-chat-send:disabled { opacity: .5; cursor: wait; }
+  @media (max-width: 520px) {
+    #ai-chat-toggle { right: 12px; bottom: 12px; }
+    #ai-chat-panel { right: 8px; bottom: 66px; width: calc(100vw - 16px); height: min(72dvh, 600px); }
+  }
 </style>
 </head>
 <body>
@@ -294,6 +346,22 @@
     <tbody id="table-body"></tbody>
   </table>
 </div>
+
+<button id="ai-chat-toggle" type="button" aria-expanded="false" aria-controls="ai-chat-panel">✦ AI 助理</button>
+<section id="ai-chat-panel" aria-label="AI 資金費率助理" hidden>
+  <div id="ai-chat-head">
+    <div><strong>資金費率 AI 助理</strong><small>回答使用後端目前持有的費率資料</small></div>
+    <div class="ai-chat-head-actions">
+      <button id="ai-chat-clear" type="button" title="清除對話紀錄">清除</button>
+      <button id="ai-chat-close" type="button" aria-label="關閉聊天">✕</button>
+    </div>
+  </div>
+  <div id="ai-chat-messages" aria-live="polite"></div>
+  <form id="ai-chat-form">
+    <textarea id="ai-chat-input" maxlength="4000" placeholder="例如：比較目前 BTC 的交易所資金費率" required></textarea>
+    <button id="ai-chat-send" type="submit">送出</button>
+  </form>
+</section>
 
 <script>
 // ─── 配置 (由 Flask 注入) ───────────────────────────────────────────────────
@@ -479,6 +547,114 @@ function fetchData() {
       btn.textContent = '刷新';
     });
 }
+
+// ─── AI 聊天：對話存在目前瀏覽器，不在 Flask 全域狀態保存 ────────────────
+const CHAT_STORAGE_KEY = 'funding-rate-ai-chat-v1';
+const chatPanel = document.getElementById('ai-chat-panel');
+const chatMessages = document.getElementById('ai-chat-messages');
+const chatInput = document.getElementById('ai-chat-input');
+const chatForm = document.getElementById('ai-chat-form');
+const chatSend = document.getElementById('ai-chat-send');
+let chatHistory = [];
+try {
+  chatHistory = JSON.parse(localStorage.getItem(CHAT_STORAGE_KEY) || '[]');
+  if (!Array.isArray(chatHistory)) chatHistory = [];
+} catch (_) { chatHistory = []; }
+
+function saveChatHistory() {
+  try { localStorage.setItem(CHAT_STORAGE_KEY, JSON.stringify(chatHistory.slice(-80))); }
+  catch (err) { console.warn('Unable to save chat history', err); }
+}
+
+function renderChatMessage(message) {
+  const bubble = document.createElement('div');
+  bubble.className = `ai-message ${message.role}${message.error ? ' error' : ''}`;
+  const text = document.createElement('div');
+  text.className = 'ai-message-text';
+  text.textContent = message.text;
+  bubble.appendChild(text);
+  if (message.tools && message.tools.length) {
+    const tools = document.createElement('div');
+    tools.className = 'ai-tool-list';
+    message.tools.forEach(call => {
+      const tag = document.createElement('span');
+      tag.className = 'ai-tool';
+      tag.textContent = `工具：${call.name}`;
+      tools.appendChild(tag);
+    });
+    bubble.appendChild(tools);
+  }
+  chatMessages.appendChild(bubble);
+  chatMessages.scrollTop = chatMessages.scrollHeight;
+}
+
+function redrawChat() {
+  chatMessages.replaceChildren();
+  chatHistory.forEach(renderChatMessage);
+  if (!chatHistory.length) {
+    renderChatMessage({role: 'assistant', text: '你好！可以問我目前各交易所的資金費率，例如：「比較 BTC 的資費，哪裡適合做多或做空？」'});
+  }
+}
+
+function setChatOpen(open) {
+  chatPanel.hidden = !open;
+  document.getElementById('ai-chat-toggle').setAttribute('aria-expanded', String(open));
+  if (open) chatInput.focus();
+}
+
+document.getElementById('ai-chat-toggle').addEventListener('click', () => setChatOpen(chatPanel.hidden));
+document.getElementById('ai-chat-close').addEventListener('click', () => setChatOpen(false));
+document.getElementById('ai-chat-clear').addEventListener('click', () => {
+  chatHistory = [];
+  saveChatHistory();
+  redrawChat();
+});
+
+chatForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  const message = chatInput.value.trim();
+  if (!message || chatSend.disabled) return;
+  chatHistory.push({role: 'user', text: message});
+  renderChatMessage(chatHistory[chatHistory.length - 1]);
+  saveChatHistory();
+  chatInput.value = '';
+  chatSend.disabled = true;
+  chatSend.textContent = '…';
+  const pending = {role: 'assistant', text: '分析中…'};
+  renderChatMessage(pending);
+  try {
+    const response = await fetch('/api/ai/chat', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({message})
+    });
+    const result = await response.json();
+    chatMessages.lastElementChild?.remove();
+    if (!response.ok) throw new Error(result.error || `請求失敗 (${response.status})`);
+    const reply = {role: 'assistant', text: result.answer || '模型沒有回傳文字。', tools: result.tool_calls || []};
+    chatHistory.push(reply);
+    renderChatMessage(reply);
+    saveChatHistory();
+  } catch (err) {
+    chatMessages.lastElementChild?.remove();
+    const error = {role: 'assistant', text: err.message || '連線失敗，請稍後再試。', error: true};
+    chatHistory.push(error);
+    renderChatMessage(error);
+    saveChatHistory();
+  } finally {
+    chatSend.disabled = false;
+    chatSend.textContent = '送出';
+    chatInput.focus();
+  }
+});
+
+chatInput.addEventListener('keydown', event => {
+  if (event.key === 'Enter' && !event.shiftKey) {
+    event.preventDefault();
+    chatForm.requestSubmit();
+  }
+});
+redrawChat();
 
 // ─── 初始化 ────────────────────────────────────────────────────────────────
 buildHeaders();
