@@ -102,6 +102,16 @@ _TOOLS = [
             "required": ["symbol"],
         },
     },
+    {
+        "type": "function",
+        "name": "search_arbitrage_knowledge",
+        "description": "當需要套利策略、資金費率機制或交易風險等背景知識時，從 Markdown 知識庫檢索相關段落。",
+        "parameters": {
+            "type": "object",
+            "properties": {"query": {"type": "string", "description": "要檢索的知識問題"}},
+            "required": ["query"],
+        },
+    },
 ]
 
 
@@ -112,9 +122,17 @@ def run_agent(
 ) -> dict[str, Any]:
     """Run a bounded, manually dispatched Gemini function-calling loop."""
     client = _client()
+
+    def search_knowledge(**args):
+        # Import Chroma lazily: ordinary chat and the original dashboard do not
+        # initialize the vector database unless Gemini chooses this tool.
+        from rag_store import search_arbitrage_knowledge
+        return search_arbitrage_knowledge(client=client, **args)
+
     functions = {
         "get_funding_rates": lambda **args: get_funding_rates(rates, **args),
         "compare_exchanges": lambda **args: compare_exchanges(rates, **args),
+        "search_arbitrage_knowledge": search_knowledge,
     }
     model = os.environ.get("GEMINI_MODEL", DEFAULT_MODEL)
     history_text = "\n".join(
@@ -124,8 +142,10 @@ def run_agent(
     )
     context = f"\n\n先前對話（僅供理解上下文）：\n{history_text}" if history_text else ""
     next_input: Any = (
-        "你是資金費率網站的分析助理。涉及目前資金費率時必須呼叫工具取得資料，"
-        "只能引用工具回傳的數值，不可自行補造；以繁體中文回答，並指出缺少的資料。\n\n"
+        "你是資金費率網站的分析助理。涉及目前資金費率時必須呼叫工具取得資料；"
+        "詢問套利策略、資金費率機制或交易風險時，應呼叫知識庫搜尋工具取得依據。"
+        "只能引用工具回傳的即時數值，不可自行補造；引用知識庫時標示來源文件與章節；"
+        "以繁體中文回答，並指出缺少的資料。\n\n"
         f"{context}\n\n使用者問題：{question}"
     )
     previous_id = None
@@ -152,7 +172,9 @@ def run_agent(
             else:
                 try:
                     value = function(**dict(step.arguments or {}))
-                except (TypeError, ValueError) as exc:
+                except Exception as exc:
+                    # A failed optional tool should be visible to Gemini as a
+                    # tool result rather than fail the dashboard/chat request.
                     value = {"error": str(exc)}
             called_tools.append({"name": step.name, "arguments": dict(step.arguments or {})})
             results.append({
