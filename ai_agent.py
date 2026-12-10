@@ -15,7 +15,7 @@ from google import genai
 from google.genai import types
 
 
-DEFAULT_MODEL = "gemini-3.8-flash"
+DEFAULT_MODEL = "gemini-3.5-flash-lite"
 MAX_TOOL_ROUNDS = 3
 
 
