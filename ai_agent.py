@@ -12,10 +12,11 @@ from functools import lru_cache
 from typing import Any
 
 from google import genai
+from google.genai import types
 
 
 DEFAULT_MODEL = "gemini-3.8-flash"
-MAX_TOOL_ROUNDS = 5
+MAX_TOOL_ROUNDS = 3
 
 
 @lru_cache(maxsize=1)
@@ -26,7 +27,12 @@ def _client() -> genai.Client:
         raise RuntimeError("GEMINI_API_KEY 尚未設定")
     return genai.Client(
         api_key=api_key,
-        http_options=genai.types.HttpOptions(timeout=30_000),
+        http_options=types.HttpOptions(
+            timeout=12_000,
+            # Keep Gemini 503/429 retries out of Gunicorn's sync request path.
+            # Surface the API error so the user can choose to submit again.
+            retry_options=types.HttpRetryOptions(attempts=1),
+        ),
     )
 
 
